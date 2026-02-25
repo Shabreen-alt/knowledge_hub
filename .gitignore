@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.automation_pid
+automation.log
+.streamlit/
+MinGit.zip
+MinGit/
+node_modules/
+.DS_Store
