@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from ai_processor import ContentTransformer
 
 # FIX: Force SSL
-os.environ['SSL_CERT_FILE'] = certifi.where()
+# os.environ['SSL_CERT_FILE'] = certifi.where()
 
 load_dotenv()
 

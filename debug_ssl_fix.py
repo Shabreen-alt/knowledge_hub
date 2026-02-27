@@ -5,8 +5,8 @@ from supabase import create_client, Client
 from dotenv import load_dotenv
 
 # FIX: Force SSL Cert File
-os.environ['SSL_CERT_FILE'] = certifi.where()
-print(f"Set SSL_CERT_FILE to: {os.environ['SSL_CERT_FILE']}")
+# os.environ['SSL_CERT_FILE'] = certifi.where()
+# print(f"Set SSL_CERT_FILE to: {os.environ['SSL_CERT_FILE']}")
 
 load_dotenv()
 
@@ -14,7 +14,7 @@ url = os.getenv("SUPABASE_URL")
 key = os.getenv("SUPABASE_KEY")
 
 if not url or not key:
-    print("❌ Critical: Missing Credentials")
+    print("[CRITICAL] Missing Credentials")
     exit(1)
 
 print("Initializing Supabase Client...")
@@ -22,7 +22,7 @@ try:
     supabase: Client = create_client(url, key)
     print("Client Initialized.")
 except Exception as e:
-    print(f"❌ Init Failed: {e}")
+    print(f"[INIT FAILED] {e}")
     exit(1)
 
 # Dummy row matching scraper structure
@@ -44,7 +44,7 @@ print(f"Attempting to insert: {db_row['slug']}")
 
 try:
     data = supabase.table('sakhi_knowledge_hub').insert(db_row).execute()
-    print("✅ Insert SUCCESS!")
+    print("[SUCCESS] Insert SUCCESS!")
     print(data.data)
 except Exception as e:
-    print(f"❌ Insert FAILED: {e}")
+    print(f"[FAILED] Insert FAILED: {e}")

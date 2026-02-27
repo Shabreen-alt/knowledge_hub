@@ -27,15 +27,24 @@ def write_env(env_vars):
         for key, value in env_vars.items():
             f.write(f"{key}={value}\n")
 
-def run_script(script_name):
+def run_script(script_name, extra_args=None):
     try:
         # Use sys.executable to ensure we use the SAME python interpreter
         # that is running this dashboard (and has the libraries installed)
+        cmd = [sys.executable, script_name]
+        if extra_args:
+            cmd.extend(extra_args)
+        # Force UTF-8 so emoji characters don't crash on Windows
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
         process = subprocess.Popen(
-            [sys.executable, script_name],
+            cmd,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
             cwd=BASE_DIR
         )
         return process
@@ -60,6 +69,7 @@ with tab1:
         target_url = st.text_input("Target Website URL", value=current_env.get("TARGET_URL", ""))
         supabase_url = st.text_input("Supabase URL", value=current_env.get("SUPABASE_URL", ""))
         supabase_key = st.text_input("Supabase Key", value=current_env.get("SUPABASE_KEY", ""), type="password")
+        gemini_key = st.text_input("Gemini API Key", value=current_env.get("GEMINI_API_KEY", ""), type="password")
         ignore_patterns = st.text_input("Ignore Patterns (comma separated)", 
                                       value=current_env.get("IGNORE_PATTERNS", ""),
                                       help="Example: /baby-names, /shop, /forum")
@@ -70,6 +80,7 @@ with tab1:
                 "TARGET_URL": target_url,
                 "SUPABASE_URL": supabase_url,
                 "SUPABASE_KEY": supabase_key,
+                "GEMINI_API_KEY": gemini_key,
                 "IGNORE_PATTERNS": ignore_patterns
             }
             write_env(new_env)
@@ -104,14 +115,30 @@ with tab2:
 
     with col2:
         st.subheader("2. Auto Updater")
-        st.write("Start the scheduled background job.")
+        st.write("Start the AI-powered deep harvest.")
         if st.button("Start Auto Updater"):
-            st.warning("This will run continuously in the background loop.")
-            st.info("For continuous background running, please run `python auto_updater.py` in your terminal.")
-            
-            # Run once check demonstration
-            st.write("Running a single check now...")
-            proc = run_script("auto_updater.py") 
+            with st.spinner("Running auto_updater.py (this may take a few minutes)..."):
+                proc = run_script("auto_updater.py", extra_args=["--once"])
+                if proc:
+                    try:
+                        stdout, stderr = proc.communicate(timeout=120)
+                        if stdout:
+                            st.code(stdout)
+                        if stderr:
+                            st.error(stderr)
+                        if proc.returncode == 0:
+                            st.success("Auto Updater cycle completed!")
+                        else:
+                            st.error("Auto Updater Failed. Check errors above.")
+                    except Exception as e:
+                        proc.kill()
+                        stdout, stderr = proc.communicate()
+                        if stdout:
+                            st.code(stdout)
+                        if stderr:
+                            st.error(stderr)
+                        st.warning(f"Process timed out or errored: {e}")
+            st.info("For continuous background running, run `py auto_updater.py` in your terminal.")
             
 
 # --- Tab 3: Database Setup ---

@@ -6,3 +6,9 @@ python-dotenv
 pandas
 google-generativeai
 deep-translator
+trafilatura
+certifi
+psutil
+numpy
+aiohttp
+httpx

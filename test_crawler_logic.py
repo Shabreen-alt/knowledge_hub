@@ -3,7 +3,7 @@ from urllib.parse import urlparse
 import certifi
 import os
 
-os.environ['SSL_CERT_FILE'] = certifi.where()
+# os.environ['SSL_CERT_FILE'] = certifi.where()
 
 print("Initializing Crawler...")
 crawler = HierarchicalCrawler()

@@ -1,11 +1,24 @@
+# Secrets
+.env
+*.env
+
+# Logs
+*.log
+automation.log
+scheduler.log
+
+# Python
 __pycache__/
 *.py[cod]
 *$py.class
-.env
-.automation_pid
-automation.log
-.streamlit/
-MinGit.zip
-MinGit/
-node_modules/
-.DS_Store
+venv/
+env/
+
+# IDEs
+.vscode/
+.idea/
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini

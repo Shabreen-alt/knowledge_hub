@@ -8,10 +8,22 @@ from dotenv import load_dotenv
 from ai_processor import ContentTransformer
 from hierarchical_crawler import HierarchicalCrawler
 from urllib.parse import urlparse
-import certifi
+import sys
+import io
 
-# FIX: Force SSL Cert File
-os.environ['SSL_CERT_FILE'] = certifi.where()
+# Force UTF-8 encoding for Windows Console
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    except AttributeError:
+        # Fallback for older python
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
+
+# FIX: Force SSL Cert File (Commented out - causing crashes)
+# import certifi
+# os.environ['SSL_CERT_FILE'] = certifi.where()
 
 # Load credentials
 load_dotenv()
@@ -43,7 +55,8 @@ def get_automation_status():
 
 def start_automation():
     if os.path.exists(PID_FILE): return
-    subprocess.Popen(["python", "auto_updater.py"], creationflags=0x00000008, shell=True, close_fds=True)
+    import sys
+    subprocess.Popen([sys.executable, "auto_updater.py"], creationflags=0x00000008, shell=True, close_fds=True)
     time.sleep(1)
 
 def stop_automation():

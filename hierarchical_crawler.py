@@ -1,53 +1,143 @@
 import requests
 import time
 import re
+import os
+import logging
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin, urlparse
+from dotenv import load_dotenv
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger("StrictCrawler")
 
 class HierarchicalCrawler:
-    def __init__(self, base_domain="www.babycenter.com"):
-        self.base_domain = base_domain
+    def __init__(self, base_domain=None, max_depth=3, delay=1.0):
+        # Configure logging and environment
+        load_dotenv(override=True)
+        self.max_depth = max_depth
+        self.delay = delay
         self.visited = set()
-        self.video_patterns = ['/video/', '-class-', 'childbirth-class']
+        self.to_visit = []
+        if base_domain:
+            self.to_visit.append((base_domain, 0))
+        self.articles = set()
+        
+        # --- STRICT DOMAIN LOCK ---
+        sites_raw = os.getenv("TRUSTED_SITES", "").split(',')
+        self.allowed_domains = [s.strip().lower().replace("www.", "") for s in sites_raw if s.strip()]
+        self.base_domain = base_domain.lower() if base_domain else (self.allowed_domains[0] if self.allowed_domains else "")
+        
+        # --- BLACKLIST ---
+        self.blacklist = [
+            'baby-names', 'baby-name', 'names', 'shop', 'store', 
+            'community', 'forum', 'login', 'account', 'cart', 'checkout'
+        ]
         self.headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'}
+        
+        # Initialize Supabase
+        from supabase import create_client, Client
+        url = os.getenv("SUPABASE_URL")
+        key = os.getenv("SUPABASE_KEY")
+        self.supabase: Client = create_client(url, key)
 
     def is_valid_url(self, url):
-        parsed = urlparse(url)
-        if not parsed.netloc: return False
-        if self.base_domain not in parsed.netloc: return False
-        if any(p in url.lower() for p in self.video_patterns): return False
-        if any(x in url.lower() for x in ['login', 'signup', 'register', 'search', 'advertisement', 'shopping-cart']): return False
-        return True
+        """Strict Domain Lock & Content Blacklist"""
+        try:
+            parsed = urlparse(url)
+            if not parsed.netloc: return False
+            
+            domain = parsed.netloc.lower().replace("www.", "")
+            
+            # 1. Domain Lock
+            if domain not in self.allowed_domains:
+                return False
+                
+            # 2. Blacklist Check
+            if any(p in url.lower() for p in self.blacklist):
+                return False
+                
+            # 3. Path Sanitation (Ignore non-HTML)
+            path = parsed.path.lower()
+            if any(ext in path for ext in ['.pdf', '.jpg', '.png', '.zip', '.exe', '.mp4']):
+                return False
+                
+            return True
+        except:
+            return False
+
+    def check_memory(self, url):
+        """Check crawl_state for failure count and status"""
+        try:
+            res = self.supabase.table('crawl_state').select('failure_count, processing_status').eq('url', url).execute()
+            if res.data:
+                item = res.data[0]
+                if item.get('failure_count', 0) >= 3:
+                    return "skip_failed"
+                if item.get('processing_status') == 'processed':
+                    return "skip_done"
+            return "ok"
+        except:
+            return "ok"
+
+    def mark_status(self, url, status, http_code=None):
+        """Update processing_status in crawl_state"""
+        try:
+            row = {
+                'url': url,
+                'processing_status': status,
+                'last_processed_at': time.strftime('%Y-%m-%dT%H:%M:%S%z')
+            }
+            if http_code: row['http_status_code'] = http_code
+            self.supabase.table('crawl_state').upsert(row, on_conflict='url').execute()
+        except:
+            pass
 
     def get_soup(self, url):
         try:
-            resp = requests.get(url, headers=self.headers, timeout=10)
+            resp = requests.get(url, headers=self.headers, timeout=30, allow_redirects=True)
+            
+            # Check for redirect to untrusted domain
+            final_url = resp.url
+            if not self.is_valid_url(final_url):
+                logger.warning(f"Blocked: External redirect detected to {final_url}")
+                self.mark_status(url, 'failed', resp.status_code)
+                return None
+
             if resp.status_code == 200:
                 return BeautifulSoup(resp.text, 'html.parser')
+            else:
+                self.mark_status(url, 'failed', resp.status_code)
         except Exception as e:
-            print(f"Error fetching {url}: {e}")
+            logger.error(f"Error fetching {url[:60]}: {e}")
+            self.mark_status(url, 'failed')
         return None
 
     def discover_hierarchy(self, start_url):
-        """
-        Generates a stream of (url, type, context_path) tuples.
-        context_path is a list of breadcrumbs e.g. ["Pregnancy", "Week by Week", "2 Weeks"]
-        """
+        """Generates a stream of (url, type, context_path) tuples."""
         queue = [(start_url, ["Root"])] 
         
         while queue:
             current_url, path = queue.pop(0)
             if current_url in self.visited: continue
+            
+            # Memory Check
+            mem = self.check_memory(current_url)
+            if mem != "ok":
+                logger.info(f"Skipping {current_url[:50]} (Reason: {mem})")
+                self.visited.add(current_url)
+                continue
+
             self.visited.add(current_url)
+            self.mark_status(current_url, 'pending')
             
             soup = self.get_soup(current_url)
             if not soup: continue
-
-            # Yield current page as a candidate to process
+            
+            print(f"Discovered: {current_url[:60]}...")
             yield (current_url, "potential_article", path)
 
-            # Discover Sub-topics and Articles
-            # BabyCenter specific logic: Look for "Topic" lists or "See All" links
+            # Discover Sub-links
             for link in soup.find_all('a', href=True):
                 href = link['href']
                 full_url = urljoin(current_url, href)
@@ -55,30 +145,27 @@ class HierarchicalCrawler:
                 if not self.is_valid_url(full_url): continue
                 if full_url in self.visited: continue
 
-                text = link.get_text().strip()
-                
-                # Heuristics for traversal
-                # 1. Drill down into "See all" or "Weeks" or known categories
-                is_subtopic = any(x in text.lower() for x in ['week', 'trimester', 'topic', 'see all', 'guide'])
-                
-                # 2. If it looks like an article (long path), add to queue but maybe prioritize differently?
-                # For this simple implementation, we just BFS everything within the domain/path constraints
-                
-                # We want to stay within relevant sections
-                allowed_sections = ['/pregnancy', '/getting-pregnant', '/baby', '/parenting', '/newborn']
-                if not any(section in full_url for section in allowed_sections):
-                    continue
-
-                new_path = path + [text[:30]] # Add breadcrumb
+                text = link.get_text().strip()[:30]
+                new_path = path + [text]
                 queue.append((full_url, new_path))
             
-            time.sleep(0.5) # Polite delay
+            time.sleep(self.delay)
+
+    def get_content_hash(self, text):
+        import hashlib
+        return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+    def extract_from_html(self, html, url="Unknown"):
+        """Extracts content from raw HTML string."""
+        soup = BeautifulSoup(html, 'html.parser')
+        return self._extract_from_soup(soup, url)
 
     def extract_content(self, url):
         soup = self.get_soup(url)
         if not soup: return None
-        
-        # Validation: Is this actually an article?
+        return self._extract_from_soup(soup, url)
+
+    def _extract_from_soup(self, soup, url):
         # Check title and content availability
         raw_title = soup.title.string.strip() if soup.title else "No Title"
         # Clean Title (Remove only branding suffix, keep content like 'Pregnancy')
@@ -147,9 +234,6 @@ class HierarchicalCrawler:
 
                 text = candidate.get_text(separator='\n', strip=True)
                 
-                # Simple extraction: Junk tags are already decomposed above
-                text = candidate.get_text(separator='\n', strip=True)
-                
                 # Basic branding replacement only
                 clean_text = text.replace("BabyCenter", "Sakhi Health").replace("babycenter", "Sakhi Health")
                 
@@ -162,5 +246,6 @@ class HierarchicalCrawler:
         return {
             'url': url,
             'title': title,
-            'content': content_text
+            'content': content_text,
+            'hash': self.get_content_hash(content_text)
         }

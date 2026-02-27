@@ -1,7 +1,21 @@
 import google.generativeai as genai
 import json
 import time
+import sys
+import io
+import warnings
+warnings.filterwarnings("ignore", category=FutureWarning)
 from deep_translator import GoogleTranslator
+
+# Force UTF-8 encoding for Windows Console
+if sys.platform == "win32":
+    try:
+        sys.stdout.reconfigure(encoding='utf-8')
+        sys.stderr.reconfigure(encoding='utf-8')
+    except AttributeError:
+        # Fallback for older python
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
 class ContentTransformer:
     def __init__(self, api_key=None):
@@ -11,14 +25,14 @@ class ContentTransformer:
         if api_key:
             try:
                 genai.configure(api_key=api_key)
-                self.model = genai.GenerativeModel('gemini-pro')
+                self.model = genai.GenerativeModel('gemini-2.0-flash')
                 self.use_ai = True
-                print("✨ AI Mode: Gemini Activated")
+                print("AI Mode: Gemini Activated")
             except Exception as e:
-                print(f"⚠️ AI Config Error: {e}. Switching to Offline Mode.")
+                print(f"AI Config Error: {e}. Switching to Offline Mode.")
                 self.use_ai = False
         else:
-            print("🌐 AI Mode: Offline (Translator Only)")
+            print("AI Mode: Offline (Translator Only)")
             self.use_ai = False
 
     def nuclear_clean(self, text, is_post_ai=False):
@@ -60,7 +74,7 @@ class ContentTransformer:
                 "content_te": content_te
             }
         except Exception as e:
-            print(f"❌ Translator Error: {e}")
+            print(f"Translator Error: {e}")
             return None
 
     def transform_content(self, title, content):
@@ -97,19 +111,16 @@ class ContentTransformer:
             - Translate only the core health content. Do NOT translate citations or junk.
             
             Task 4: **Classify with Reasoning**. 
-            Match the content to the correct IDs in our database. BE SPECIFIC.
-            - **Life Stage ID** (integer):
-                1: Fertility (Trying to conceive, ovulation, fertility tracking)
-                2: Pregnancy (Symptoms, fetal development, trimesters, labor)
-                3: Postpartum (Care after delivery, recovery, pelvic floor)
-                4: Newborn Care (Infant care 0-12 months, breastfeeding)
-                5: Early Parenting (Toddlers, behavior, schools)
-            - **Perspective ID** (integer):
-                IMPORTANT: Do NOT default to Medical (1) if it's about feelings or food.
-                1: Medical (Check for specific clinical topics: anatomy, diseases, symptoms, treatments)
-                2: Emotional (Check for feelings, relationships, sex, mood, stress, mental health)
-                3: Nutritional (Check for diet, food safety, vitamins, eating for two, recipes)
-                4: Financial (Check for costs, insurance, product prices, savings)
+            Match the content to the correct IDs. BE SPECIFIC.
+            
+            - **Life Stage ID**: 1: Fertility, 2: Pregnancy, 3: Postpartum, 4: Newborn Care, 5: Early Parenting.
+            - **Perspective ID**: 1: Medical, 2: Emotional, 3: Nutritional, 4: Financial.
+
+            **STRICT CONCEPT RULE**:
+            - If the article is about **Baby Names**, **Product Reviews**, **Shopping**, **Non-Medical lists**, or **General Parenting Tips** that don't fit the 4 medical/health perspectives, you MUST return:
+              - "title_en": "INVALID"
+              - "life_stage_id": null
+              - "perspective_id": null
             
             Original Article:
             Title: {title}
@@ -117,31 +128,42 @@ class ContentTransformer:
             
             Return ONLY a valid JSON object:
             {{
-                "title_en": "Branding-free Paraphrased Title (Authorised by Doctors style)",
+                "title_en": "Branding-free Paraphrased Title",
                 "summary_en": "English Summary",
                 "content_en": "Detailed Paraphrased Content",
                 "title_te": "Telugu Title",
                 "summary_te": "Telugu Summary",
                 "content_te": "Telugu Content",
-                "life_stage_id": integer,
-                "perspective_id": integer,
+                "life_stage_id": integer or null,
+                "perspective_id": integer or null,
                 "classification_reasoning": "Reasoning for picking these IDs"
             }}
             """
             try:
-                # Safety setting to reduce chance of blocking valid health content
-                safety_settings = [
-                    {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
-                    {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_ONLY_HIGH"},
-                    {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
-                    {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"}
-                ]
-                response = self.model.generate_content(prompt, generation_config={"response_mime_type": "application/json"}, safety_settings=safety_settings)
-                if response.text:
-                    return json.loads(response.text)
+                # Implement Retry with Backoff (Fail Fast on Quota)
+                max_retries = 3
+                for attempt in range(max_retries):
+                    try:
+                        response = self.model.generate_content(
+                            prompt, 
+                            generation_config={"response_mime_type": "application/json"}
+                        )
+                        if response.text:
+                            return json.loads(response.text)
+                    except Exception as e:
+                        err_str = str(e).lower()
+                        if any(x in err_str for x in ["429", "quota", "resource_exhausted", "internal error", "service unavailable", "limit"]):
+                            print(f"API Quota or Service Limit. Falling back to offline mode for this article.")
+                            break # Fail fast to allow offline translation fall-through
+                        elif attempt < max_retries - 1:
+                            wait_time = (2 ** attempt) * 5 # 5s, 10s, 20s
+                            print(f"AI Error. Retrying in {wait_time}s... (Attempt {attempt+1}/{max_retries})")
+                            time.sleep(wait_time)
+                        else:
+                            raise e
             except Exception as e:
-                print(f"⚠️ Gemini Failed ({e}). Falling back to Offline Translation.")
+                print(f"Gemini Failed ({e}). Falling back to Offline Translation.")
         
         # 2. Fallback to Offline Mode
-        print("⚠️ performing offline translation (No Paraphrasing available)")
+        print("performing offline translation (No Paraphrasing available)")
         return self.offline_transform(title, content)

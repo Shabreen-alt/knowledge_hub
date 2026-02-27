@@ -15,9 +15,9 @@ missing = []
 for req in requirements:
     try:
         __import__(req)
-        print(f"✅ {req} found")
+        print(f"[OK] {req} found")
     except ImportError as e:
-        print(f"❌ {req} MISSING: {e}")
+        print(f"[MISSING] {req} MISSING: {e}")
         missing.append(req)
 
 if missing:
