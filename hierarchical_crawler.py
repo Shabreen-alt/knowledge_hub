@@ -31,14 +31,16 @@ class HierarchicalCrawler:
         # --- BLACKLIST ---
         self.blacklist = [
             'baby-names', 'baby-name', 'names', 'shop', 'store', 
-            'community', 'forum', 'login', 'account', 'cart', 'checkout'
+            'community', 'forum', 'login', 'account', 'cart', 'checkout',
+            'terms', 'condition', 'privacy', 'policy', 'cookie', 'legal',
+            'disclaimer', 'about-us', 'contact', 'help', 'support', 'faq'
         ]
         self.headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36'}
         
         # Initialize Supabase
         from supabase import create_client, Client
         url = os.getenv("SUPABASE_URL")
-        key = os.getenv("SUPABASE_KEY")
+        key = os.getenv("SUPABASE_SERVICE_ROLE_KEY") or os.getenv("SUPABASE_KEY")
         self.supabase: Client = create_client(url, key)
 
     def is_valid_url(self, url):
@@ -185,7 +187,8 @@ class HierarchicalCrawler:
                 # Remove junk tags entirely
                 junk_selectors = [
                     'script', 'style', 'iframe', 'button', 'aside', 'nav', 'form', 
-                    'input', 'footer', '.ad-', '.social', '.share', '.promo', 
+                    'input', 'footer', 'img', 'video', 'audio', 'picture', 'source',
+                    '.ad-', '.social', '.share', '.promo', 
                     '.related', '.sidebar', '.widget', '.tools', '.community', 
                     '.breadcrumb', '.author-bio', '.citations', '.references',
                     '.helpful-container', '.engagement', '.in-this-article',
@@ -237,11 +240,15 @@ class HierarchicalCrawler:
                 # Basic branding replacement only
                 clean_text = text.replace("BabyCenter", "Sakhi Health").replace("babycenter", "Sakhi Health")
                 
-                if len(clean_text) > 200: 
+                # STRICT CONTENT GUARD: Reject articles with less than 800 characters
+                if len(clean_text) > 800: 
                     content_text = clean_text
                     break
+                else:
+                    logger.warning(f"Skipping {url[:50]}: Content too thin ({len(clean_text)} chars)")
         
-        if not content_text: return None
+        if not content_text or len(content_text) < 800: 
+            return None
 
         return {
             'url': url,

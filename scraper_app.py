@@ -119,88 +119,49 @@ def run_hierarchical_harvest(start_url, supabase_url, supabase_key, gemini_key):
                 if not safe_slug: safe_slug = slugify(data['title'])
 
                 if transformed:
-                    # --- SMART METADATA MAPPING ---
-                    # 1. Start with AI detection
-                    life_stage = transformed.get('life_stage_id')
-                    perspective = transformed.get('perspective_id')
-                    reasoning = transformed.get('classification_reasoning', "")
-                    
-                    # 2. REFINED FALLBACK (Title Signal Priority)
-                    # We check TITLE first because it's the most accurate indicator
-                    title_search = data['title'].lower()
-                    
-                    # Highest priority: Emotional/Relationships (2)
-                    if any(x in title_search for x in ['sex', 'mood', 'feeling', 'relationship', 'partner', 'stress', 'mental', 'emotional', 'love', 'baby name', 'marriage']):
-                        perspective = 2
-                    # Priority 2: Nutritional (3)
-                    elif any(x in title_search for x in ['diet', 'eat', 'food', 'nutrition', 'vitamin', 'nutrient', 'supplement', 'recipe', 'weight']):
-                        perspective = 3
-                    # Priority 3: Financial (4)
-                    elif any(x in title_search for x in ['cost', 'money', 'budget', 'finance', 'insurance', 'price', 'buy', 'calculator']):
-                        perspective = 4
-                    # Default: Medical (1) - but check if it's broad
-                    elif not perspective or perspective == 1:
-                        # Strip "medically reviewed" noise before searching body
-                        body_search = data['content'].lower().replace("medically reviewed", "").replace("medical review", "")
-                        
-                        if any(x in body_search for x in ['relationship', 'emotional', 'mental health']):
-                            perspective = 2
-                        elif any(x in body_search for x in ['nutrition', 'vitamins', 'supplement']):
-                            perspective = 3
-                        elif any(x in body_search for x in ['doctor', 'physician', 'hospital', 'clinic', 'symptom', 'condition', 'treatment', 'pain']):
-                            perspective = 1
-                        else:
-                            perspective = perspective if perspective else 1
+                    # --- AI Mode Path (High-Fidelity) ---
+                    # 1. Generate clean slug from URL
+                    from url_utils import clean_url
+                    parsed_url = urlparse(url)
+                    safe_slug = parsed_url.path.strip('/') or slugify(data['title'])
 
-                    # Life Stage Fallback
-                    if not life_stage or life_stage == 1:
-                        if any(x in title_search for x in ['getting pregnant', 'ovulation', 'fertility', 'conceive']):
-                            life_stage = 1
-                        elif any(x in title_search for x in ['pregnancy', 'pregnant', 'trimester', 'week', 'due date', 'labor', 'fetal']):
-                            life_stage = 2
-                        elif any(x in title_search for x in ['postpartum', 'after birth', 'recovery']):
-                            life_stage = 3
-                        elif any(x in title_search for x in ['newborn', 'infant', 'baby care', 'diaper', 'breastfeeding']):
-                            life_stage = 4
-                        elif any(x in title_search for x in ['toddler', 'early parenting', 'behavior']):
-                            life_stage = 5
-                        else:
-                            life_stage = life_stage if life_stage else 1
-
-                    # Ensure integer
-                    try: life_stage = int(life_stage)
-                    except: life_stage = 1
-                    try: perspective = int(perspective)
-                    except: perspective = 1
-
-                    # FILTER: Skip Generic Hub Pages
-                    skip_titles = ['pregnancy', 'getting pregnant', 'baby', 'parenting', 'pregnancy week by week']
-                    clean_title_check = transformed['title_en'].strip().lower()
-                    
-                    if clean_title_check in skip_titles or len(clean_title_check.split()) < 3:
-                        log(f"⚠️ Skipping Hub/Short Page: {clean_title_check}")
-                        continue
-
-                    # Ensuring absolute cleanliness before DB
+                    # 2. Map AI output to DB Row
                     db_row = {
                         'slug': safe_slug,
-                        'title': transformed['title_en'],
-                        'summary': transformed['summary_en'],
-                        'content': ai.nuclear_clean(transformed['content_en'], is_post_ai=True),
-                        'title_te': transformed['title_te'],
-                        'summary_te': transformed['summary_te'],
-                        'content_te': ai.nuclear_clean(transformed['content_te'], is_post_ai=True),
-                        'author_name': "Authorised by Doctors",
+                        'title': transformed.get('title_en', data['title']),
+                        'summary': transformed.get('summary_en', ''),
+                        'content': ai.nuclear_clean(transformed.get('content_en', data['content']), is_post_ai=True),
+                        'title_te': transformed.get('title_te', ''),
+                        'summary_te': transformed.get('summary_te', ''),
+                        'content_te': ai.nuclear_clean(transformed.get('content_te', ''), is_post_ai=True),
+                        'author_name': transformed.get('author_name', "Sakhi Medical Board"),
                         'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
-                        'life_stage_id': life_stage,
-                        'perspective_id': perspective
+                        'life_stage_id': transformed.get('life_stage_id', 1),
+                        'perspective_id': transformed.get('perspective_id', 1),
+                        'url': clean_url(url),
+                        'read_time_minutes': transformed.get('read_time_minutes', 5)
                     }
                     
                     try:
+                        # Save to Internal Hub
                         supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='slug').execute()
+                        
+                        # Sync to Public Articles Table
+                        public_row = {
+                            "title": db_row['title'],
+                            "description": db_row['summary'],
+                            "content": db_row['content'],
+                            "title_te": db_row['title_te'],
+                            "description_te": db_row['summary_te'],
+                            "content_te": db_row['content_te'],
+                            "link": db_row['url'],
+                            "source": parsed_url.netloc.replace('www.', ''),
+                            "published_at": db_row['updated_at']
+                        }
+                        supabase.table('articles').upsert(public_row, on_conflict='link').execute()
+                        
                         st.session_state.stats['articles'] += 1
-                        log(f"✅ Saved (LS:{life_stage}, P:{perspective}): {db_row['title'][:30]}")
-                        if reasoning: log(f"🧠 Reason: {reasoning[:80]}...")
+                        log(f"✅ Saved: {db_row['title'][:30]}")
                     except Exception as e:
                         st.session_state.stats['errors'] += 1
                         log(f"❌ DB Error: {e}")
@@ -219,19 +180,25 @@ st.title("🧬 Sakhi Deep Harvest 2.0")
 
 with st.sidebar:
     st.header("Settings")
-    target = st.text_input("Entry Hub", value=os.getenv("TARGET_URL", "https://www.babycenter.com/pregnancy"))
+    
+    # Load trusted sites from .env
+    sites_raw = os.getenv("TRUSTED_SITES", "babycenter.com,who.int,unicef.org,nhs.uk,mayoclinic.org").split(',')
+    trusted_sites = [s.strip() for s in sites_raw if s.strip()]
+    
+    selected_site = st.selectbox("Target Site", trusted_sites, index=0)
+    target = st.text_input("Entry Hub URL", value=f"https://www.{selected_site}" if not selected_site.startswith('http') else selected_site)
+    
     sb_url = st.text_input("Supabase URL", value=os.getenv("SUPABASE_URL", ""))
     sb_key = st.text_input("Supabase Key", value=os.getenv("SUPABASE_KEY", ""), type="password")
-    # API settings managed internally
+    gemini_key = st.text_input("Gemini API Key", value=os.getenv("GEMINI_API_KEY", ""), type="password")
     
     if st.button("Save Config"):
         with open(".env", "w") as f:
             f.write(f"TARGET_URL={target}\n")
             f.write(f"SUPABASE_URL={sb_url}\n")
             f.write(f"SUPABASE_KEY={sb_key}\n")
-            # Preserve internal key
-            gem = os.getenv("GEMINI_API_KEY", "")
-            if gem: f.write(f"GEMINI_API_KEY={gem}\n")
+            f.write(f"GEMINI_API_KEY={gemini_key}\n")
+            f.write(f"TRUSTED_SITES={','.join(trusted_sites)}\n")
         st.toast("Saved!")
 
 c1, c2 = st.columns([2, 1])

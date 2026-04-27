@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Articles Ingestion - Janmasethu</title>
+    <link rel="stylesheet" href="ingestion.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+    <div class="dashboard-header">
+        <div class="logo">✨ Articles Ingestion</div>
+        <div class="header-actions">
+            <button class="btn btn-ghost">Dashboard</button>
+            <button class="btn btn-ghost">Docs</button>
+            <span style="color: var(--text-muted); font-size: 0.8rem; margin-left: 1rem;">v1.2.0</span>
+        </div>
+    </div>
+
+    <div class="ingestion-container">
+        <!-- Left: Raw Input -->
+        <div class="card">
+            <div class="card-title">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                Raw Input
+            </div>
+            
+            <div class="upload-zone" id="uploadZone">
+                <div style="font-size: 1.5rem; font-weight: 700; margin-bottom: 1rem;">Drop your file here</div>
+                <div style="color: var(--text-muted);">Drag and drop your document, or paste your content directly.</div>
+                <div style="font-size: 0.8rem; color: #475569; margin-top: 1rem;">Supports .pdf, .docx, .txt</div>
+            </div>
+
+            <div class="form-group full">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <label>Content Text</label>
+                    <button class="btn btn-ghost" style="padding: 4px 12px; font-size: 0.75rem;" id="autoFillBtn">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+                        Auto-Fill with AI
+                    </button>
+                </div>
+                <textarea class="raw-input-area" id="rawContent" placeholder="Paste your article content here..."></textarea>
+            </div>
+        </div>
+
+        <!-- Right: Structured Data -->
+        <div class="card">
+            <div class="card-title" style="justify-content: space-between;">
+                <div style="display: flex; align-items: center; gap: 0.75rem;">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>
+                    Structured Data
+                </div>
+                <button class="btn btn-success" id="pushToDbBtn">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>
+                    Push to DB
+                </button>
+            </div>
+
+            <div class="tabs">
+                <div class="tab active" data-lang="en">ENGLISH</div>
+                <div class="tab" data-lang="te">TELUGU</div>
+            </div>
+
+            <div class="form-grid">
+                <div class="form-group full">
+                    <label>Slug (Shared Identifier)</label>
+                    <input type="text" id="articleSlug" placeholder="/article-slug-url">
+                </div>
+
+                <div class="form-group">
+                    <label>Life Stage</label>
+                    <select id="lifeStage">
+                        <option>1 - Pre-conception</option>
+                        <option selected>2 - Pregnancy</option>
+                        <option>3 - Postpartum</option>
+                        <option>4 - Infant Care</option>
+                        <option>5 - General Health</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Perspective</label>
+                    <select id="perspective">
+                        <option selected>1 - Medical</option>
+                        <option>2 - Lifestyle</option>
+                        <option>3 - Nutritional</option>
+                        <option>4 - Emotional</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label>Author</label>
+                    <input type="text" id="articleAuthor" value="Editorial Team">
+                </div>
+
+                <div class="form-group">
+                    <label>Read Time (min)</label>
+                    <input type="number" id="readTime" value="5">
+                </div>
+
+                <div class="form-group full" style="flex-direction: row; align-items: center; gap: 1rem; margin: 1rem 0;">
+                    <input type="checkbox" id="isFeatured" style="width: auto;">
+                    <label for="isFeatured" style="cursor: pointer;">Mark as Featured Article</label>
+                </div>
+
+                <div class="form-group full">
+                    <label>Title</label>
+                    <input type="text" id="articleTitle" placeholder="Article Title">
+                </div>
+
+                <div class="form-group full">
+                    <label>Summary / Key Points</label>
+                    <textarea id="articleSummary" style="height: 120px;" placeholder="Summarized version..."></textarea>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="ingestion.js"></script>
+</body>
+</html>

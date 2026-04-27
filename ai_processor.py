@@ -17,61 +17,98 @@ if sys.platform == "win32":
         sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
         sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding='utf-8')
 
+class APIKeyManager:
+    def __init__(self, keys):
+        if isinstance(keys, str):
+            self.keys = [k.strip() for k in keys.split(',') if k.strip()]
+        else:
+            self.keys = keys if keys else []
+        self.current_index = 0
+
+    def get_current_key(self):
+        if not self.keys: return None
+        return self.keys[self.current_index]
+
+    def rotate(self):
+        if not self.keys or len(self.keys) <= 1:
+            return False
+        self.current_index = (self.current_index + 1) % len(self.keys)
+        print(f"🔄 Rotating to next API key (Key #{self.current_index + 1})")
+        return True
+
+    def has_keys(self):
+        return len(self.keys) > 0
+
 class ContentTransformer:
-    def __init__(self, api_key=None):
-        self.api_key = api_key
+    def __init__(self, api_keys=None):
+        self.key_manager = APIKeyManager(api_keys)
         self.translator = GoogleTranslator(source='auto', target='te')
-        
-        if api_key:
+        self.configure_genai()
+
+    def configure_genai(self):
+        current_key = self.key_manager.get_current_key()
+        if current_key:
             try:
-                genai.configure(api_key=api_key)
-                self.model = genai.GenerativeModel('gemini-2.0-flash')
+                genai.configure(api_key=current_key)
+                self.model_name = 'gemini-2.0-flash'
+                self.model = genai.GenerativeModel(self.model_name)
                 self.use_ai = True
-                print("AI Mode: Gemini Activated")
+                print(f"AI Mode: {self.model_name} Activated (Key #{self.key_manager.current_index + 1})")
             except Exception as e:
                 print(f"AI Config Error: {e}. Switching to Offline Mode.")
                 self.use_ai = False
         else:
-            print("AI Mode: Offline (Translator Only)")
+            print("AI Mode: Offline (No API Keys provided)")
             self.use_ai = False
 
     def nuclear_clean(self, text, is_post_ai=False):
-        """Reverted: Now only performs basic branding and URL cleanup to avoid data loss."""
+        """Removes source branding and cleans up text."""
         if not text: return ""
-        
         import re
-        # Basic URL stripping
         text = re.sub(r'http[s]?://\S+', '', text).strip()
-        
-        # Simple Branding replacement
-        text = text.replace("BabyCenter", "Sakhi Health").replace("babycenter", "Sakhi Health")
-        
-        return text
+        # Branding removal
+        sources = ["BabyCenter", "ACOG", "Mayo Clinic", "WHO", "UNICEF", "NHS"]
+        for source in sources:
+            text = text.replace(source, "Sakhi Health").replace(source.lower(), "Sakhi Health")
+            
+        # Remove media-related text noise (Photo by, Image credit, etc.)
+        noise_patterns = [
+            r'Photo credit:.*', r'Image credit:.*', r'See image below.*', 
+            r'Photo by.*', r'Credit:.*', r'Courtesy of.*',
+            r'\[.*?\]', r'\(.*?(image|photo|video).*?\)'
+        ]
+        for pattern in noise_patterns:
+            text = re.sub(pattern, '', text, flags=re.IGNORECASE)
+            
+        return text.strip()
 
     def offline_transform(self, title, content):
-        """Fallback: No Paraphrasing, Just Direct Translation + NUCLEAR CLEANING"""
+        """Fallback: No Paraphrasing, Just Direct Translation + BRANDING REMOVAL"""
         try:
             # CLEAN FIRST
             clean_content = self.nuclear_clean(content)
             if not clean_content: return None
             
-            # Simple summary: First 300 chars
+            # Simple summary for the card: First 300 chars
             summary_en = clean_content[:300] + "..." if len(clean_content) > 300 else clean_content
 
             # Translate Title and Summary
             title_te = self.translator.translate(title)
             summary_te = self.translator.translate(summary_en)
             
-            content_en_safe = clean_content[:4500] 
-            content_te = self.translator.translate(content_en_safe)
+            content_te = self.translator.translate(clean_content)
 
             return {
-                "title_en": title,
-                "summary_en": summary_en,
+                "title_en": self.nuclear_clean(title),
+                "summary_en": self.nuclear_clean(summary_en),
                 "content_en": clean_content,
                 "title_te": title_te,
                 "summary_te": summary_te,
-                "content_te": content_te
+                "content_te": content_te,
+                "life_stage_id": 1, # Default fallbacks
+                "perspective_id": 1,
+                "author_name": "Sakhi Medical Board",
+                "read_time_minutes": 5
             }
         except Exception as e:
             print(f"Translator Error: {e}")
@@ -81,66 +118,63 @@ class ContentTransformer:
         if not content or len(content) < 50:
             return None
 
-        # MANDATORY NUCLEAR CLEAN BEFORE AI
         clean_content = self.nuclear_clean(content)
         if not clean_content or len(clean_content) < 50:
             return None
 
-        # 1. Try Gemini AI First
         if self.use_ai:
             prompt = f"""
-            You are an expert editor for "Sakhi Health", a premium pregnancy health portal.
+            You are the Senior Medical Editor for "Sakhi Health", a premium bilingual pregnancy portal.
             
-            Task 0: **STRICT BRANDING REMOVAL**
-            - You MUST remove any mention of "BabyCenter", "ACOG", "Mayo Clinic", or other sources from the Title and Body.
-            - Replace them with "Sakhi Health" or "our hospital" where appropriate.
+            ### CORE MISSION:
+            1. **Meaning Preservation**: Do NOT lose any medical meaning, symptoms, or advice. Be thorough.
+            2. **Branding Neutrality**: Replace ALL external sources with "Sakhi Health" or "our specialists".
+            3. **Bilingual Excellence**: Provide both high-quality English and Colloquial Telugu.
+            4. **MEDIA STRIPPING**: ABSOLUTELY REMOVE any mention of images, photos, videos, or galleries (e.g., "See image below", "Photo credit: XYZ", "Click here for video").
             
-            Task 1: **Complete Detailed Paraphrase**
-            - **CRITICAL**: DO NOT SUMMARIZE. DO NOT SHORTEN. DO NOT OMIT ANYTHING.
-            - **CRITICAL**: We need MASSIVE amount of data. If the input is 2000 words, your output MUST be 2000 words.
-            - **CRITICAL**: Paraphrase every single tip, every single heading, every quote, and every explanation. 
-            - **CRITICAL**: Keep the medical guidance 100% intact and detailed.
-            - **STRUCTURE**: Use Markdown formatting. Use `###` or `####` for subheadings.
-            - **CRITICAL**: Do NOT include metadata (Author, Date, Reviewer, Citations).
-            - Tone: Supportive, professional, authoritative ("Sakhi" mentor persona).
+            ### TASK 1: Full Article Transformation (English)
+            - Format the content using **Markdown** (## for headers, ** for bold keywords, - for bullets).
+            - Use a numbered section approach (e.g., ## 1. Introduction, ## 2. Causes).
+            - Paraphrase the full article into a professional but simple 6th-grade reading level.
+            - **MANDATORY**: End the English content with a "⚠️ **IMPORTANT NOTE:**" advising the user to consult a doctor.
+            
+            ### TASK 2: Full Article Transformation (Colloquial Telugu)
+            - Provide a **FULL translation** of the simplified English article.
+            - **BILINGUAL NUANCE**: For technical medical words, keep the English term in parentheses after the Telugu word.
+                * Example: "గర్భాశయానికి (Uterus)", "బ్లీడింగ్ (Bleeding)", "మిస్క్యారేజ్ (Miscarriage)".
+            - Use **Colloquial Telugu** (spoken-style, e.g., using words like 'కామన్', 'నార్మలే', 'డేంజర్').
+            - Maintain the exact same Markdown structure (headers/bullets) as the English version.
+            - **MANDATORY**: End the Telugu content with a "⚠️ **ముఖ్య గమనిక (IMPORTANT NOTE):**" advising the user to consult a doctor.
+            
+            ### TASK 3: Structured Metadata
+            - **Life Stage ID**: 1:Fertility, 2:Pregnancy, 3:Postpartum, 4:Newborn Care, 5:Early Parenting.
+            - **Perspective ID**: 1:Medical, 2:Emotional, 3:Nutritional, 4:Financial.
+            - **Author**: Suggest a generic author name (e.g., "Sakhi Medical Board").
+            - **Read Time**: Estimate read time in minutes.
+            
+            **STRICT REJECTION**:
+            If content is NOT medical/health related (Shopping, Products, Names), return "title_en": "INVALID".
 
-            Task 2: **Create a Clean Summary**.
-            - Write a 2-3 sentence overview. Do NOT use "This article...".
-            
-            Task 3: **Translate** to **Telugu**.
-            - Translate only the core health content. Do NOT translate citations or junk.
-            
-            Task 4: **Classify with Reasoning**. 
-            Match the content to the correct IDs. BE SPECIFIC.
-            
-            - **Life Stage ID**: 1: Fertility, 2: Pregnancy, 3: Postpartum, 4: Newborn Care, 5: Early Parenting.
-            - **Perspective ID**: 1: Medical, 2: Emotional, 3: Nutritional, 4: Financial.
-
-            **STRICT CONCEPT RULE**:
-            - If the article is about **Baby Names**, **Product Reviews**, **Shopping**, **Non-Medical lists**, or **General Parenting Tips** that don't fit the 4 medical/health perspectives, you MUST return:
-              - "title_en": "INVALID"
-              - "life_stage_id": null
-              - "perspective_id": null
-            
             Original Article:
             Title: {title}
             Content: {clean_content}
             
             Return ONLY a valid JSON object:
             {{
-                "title_en": "Branding-free Paraphrased Title",
-                "summary_en": "English Summary",
-                "content_en": "Detailed Paraphrased Content",
-                "title_te": "Telugu Title",
-                "summary_te": "Telugu Summary",
-                "content_te": "Telugu Content",
-                "life_stage_id": integer or null,
-                "perspective_id": integer or null,
-                "classification_reasoning": "Reasoning for picking these IDs"
+                "title_en": "Medical-Grade English Title",
+                "summary_en": "2-3 sentence English summary",
+                "content_en": "Detailed Paraphrased English Content (Markdown)",
+                "title_te": "Colloquial Telugu Title",
+                "summary_te": "Colloquial Telugu Summary",
+                "content_te": "Colloquial Telugu Content (Markdown)",
+                "life_stage_id": integer,
+                "perspective_id": integer,
+                "author_name": "Author Name",
+                "read_time_minutes": integer,
+                "classification_reasoning": "Brief explanation"
             }}
             """
             try:
-                # Implement Retry with Backoff (Fail Fast on Quota)
                 max_retries = 3
                 for attempt in range(max_retries):
                     try:
@@ -151,19 +185,61 @@ class ContentTransformer:
                         if response.text:
                             return json.loads(response.text)
                     except Exception as e:
-                        err_str = str(e).lower()
-                        if any(x in err_str for x in ["429", "quota", "resource_exhausted", "internal error", "service unavailable", "limit"]):
-                            print(f"API Quota or Service Limit. Falling back to offline mode for this article.")
-                            break # Fail fast to allow offline translation fall-through
+                        if "429" in str(e).lower():
+                            if self.key_manager.rotate():
+                                self.configure_genai()
+                                time.sleep(2)
+                                continue # Retry with new key
+                            
+                            # If no more keys to rotate, try model fallback
+                            if self.model_name == "gemini-2.0-flash":
+                                print("Gemini 2.0 Quota hit and no more keys. Trying Gemini 1.5 Flash fallback...")
+                                self.model_name = "gemini-1.5-flash-latest"
+                                self.model = genai.GenerativeModel(self.model_name)
+                                time.sleep(10) 
+                                continue 
+                            else:
+                                print(f"Quota Limit on {self.model_name}. Falling back to offline.")
+                                break
                         elif attempt < max_retries - 1:
-                            wait_time = (2 ** attempt) * 5 # 5s, 10s, 20s
-                            print(f"AI Error. Retrying in {wait_time}s... (Attempt {attempt+1}/{max_retries})")
-                            time.sleep(wait_time)
-                        else:
-                            raise e
+                            time.sleep((2 ** attempt) * 5)
+                        else: raise e
             except Exception as e:
-                print(f"Gemini Failed ({e}). Falling back to Offline Translation.")
+                print(f"Gemini Full Error: {e}")
+                return self.offline_transform(title, content)
+        
+        return self.offline_transform(title, content)
         
         # 2. Fallback to Offline Mode
         print("performing offline translation (No Paraphrasing available)")
         return self.offline_transform(title, content)
+
+    def extract_metadata(self, text):
+        """Extracts structured metadata from raw text for the ingestion dashboard."""
+        if not self.use_ai:
+            return {"slug": "article", "life_stage": "2 - Pregnancy", "perspective": "1 - Medical", "author": "Editorial Team", "read_time": 5}
+            
+        prompt = f"""
+        Analyze the following medical text and provide structured metadata for ingestion.
+        
+        Text: {text[:4000]}
+        
+        Provide the result in JSON format ONLY:
+        {{
+            "slug": "url-friendly-slug",
+            "life_stage": "One of: 1-Pre-conception, 2-Pregnancy, 3-Postpartum, 4-Infant Care, 5-General Health",
+            "perspective": "One of: 1-Medical, 2-Lifestyle, 3-Nutritional, 4-Emotional",
+            "author": "Suggested author name (e.g., Editorial Team)",
+            "read_time": estimated minutes to read (number)
+        }}
+        """
+        try:
+            response = self.model.generate_content(prompt)
+            import re
+            match = re.search(r'\{.*\}', response.text, re.DOTALL)
+            if match:
+                return json.loads(match.group())
+            return json.loads(response.text)
+        except Exception as e:
+            print(f"Metadata Extraction Error: {e}")
+            return {"slug": "article", "life_stage": "2 - Pregnancy", "perspective": "1 - Medical", "author": "Editorial Team", "read_time": 5}
