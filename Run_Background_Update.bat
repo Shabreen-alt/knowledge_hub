@@ -2,5 +2,5 @@
 cd /d "%~dp0"
 echo 🚀 Starting Background Scraper Update...
 echo This window will close automatically when finished.
-py auto_updater.py
+py src/auto_updater.py
 timeout /t 5

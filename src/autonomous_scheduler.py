@@ -2,13 +2,14 @@ import asyncio
 import os
 import logging
 from dotenv import load_dotenv
+from urllib.parse import urlparse
 
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("scheduler.log"),
+        logging.FileHandler("../logs/scheduler.log"),
         logging.StreamHandler()
     ]
 )

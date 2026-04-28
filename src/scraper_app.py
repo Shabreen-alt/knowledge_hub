@@ -56,7 +56,7 @@ def get_automation_status():
 def start_automation():
     if os.path.exists(PID_FILE): return
     import sys
-    subprocess.Popen([sys.executable, "auto_updater.py"], creationflags=0x00000008, shell=True, close_fds=True)
+    subprocess.Popen([sys.executable, "src/auto_updater.py"], creationflags=0x00000008, shell=True, close_fds=True)
     time.sleep(1)
 
 def stop_automation():

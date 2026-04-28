@@ -71,7 +71,7 @@ def log(msg):
         print(entry)
     except:
         pass
-    with open("automation.log", "a", encoding="utf-8") as f:
+    with open("../logs/automation.log", "a", encoding="utf-8") as f:
         f.write(entry + "\n")
 
 def save_pid():

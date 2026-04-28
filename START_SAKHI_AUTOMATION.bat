@@ -7,5 +7,5 @@ echo.
 echo [INFO] System is in Zero-Touch Mode.
 echo [INFO] Update .env to add new sites; no restart required.
 echo.
-py autonomous_scheduler.py
+py src/autonomous_scheduler.py
 pause

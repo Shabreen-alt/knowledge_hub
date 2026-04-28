@@ -9,7 +9,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("rss_scheduler.log"),
+        logging.FileHandler("../logs/rss_scheduler.log"),
         logging.StreamHandler()
     ]
 )

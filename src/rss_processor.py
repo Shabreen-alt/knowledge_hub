@@ -5,13 +5,14 @@ from datetime import datetime
 from supabase import create_client, Client
 from dotenv import load_dotenv
 import re
+from urllib.parse import urlparse
 
 # Configure logging
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("rss_automation.log"),
+        logging.FileHandler("../logs/rss_automation.log"),
         logging.StreamHandler()
     ]
 )
