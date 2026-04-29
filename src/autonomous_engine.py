@@ -95,7 +95,6 @@ class AutonomousEngine:
 
                 db_row = {
                     "slug": slug,
-                    "url": url, # Retained for crawl_state link
                     "title": transformed.get('title_en'),
                     "summary": transformed.get('summary_en'),
                     "content": transformed.get('content_en'),

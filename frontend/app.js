@@ -108,7 +108,7 @@ async function fetchArticles(reset = false) {
         // NOTE: We now use 'sakhi_knowledge_hub' table as it has the content_te and summary_te columns!
         let query = db
             .from('sakhi_knowledge_hub')
-            .select('id, title, summary, content, title_te, summary_te, content_te, url, published_at', { count: 'exact' })
+            .select('id, title, summary, content, title_te, summary_te, content_te, published_at', { count: 'exact' })
             .order('published_at', { ascending: false });
 
         // Apply Search
@@ -162,13 +162,8 @@ function renderArticles(newArticles) {
         const displayTitle = currentLang === 'te' && article.title_te ? article.title_te : article.title;
         const displayDesc = currentLang === 'te' && article.summary_te ? article.summary_te : (article.summary || '');
         
-        // Extract source from URL
-        let displaySource = 'Medical Insight';
-        try {
-            if (article.url) {
-                displaySource = new URL(article.url).hostname.replace('www.', '');
-            }
-        } catch (e) {}
+        // Display default source
+        let displaySource = article.author_name || 'Medical Insight';
 
         const card = document.createElement('div');
         card.className = 'article-card';

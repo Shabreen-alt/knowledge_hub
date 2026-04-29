@@ -138,27 +138,12 @@ def run_hierarchical_harvest(start_url, supabase_url, supabase_key, gemini_key):
                         'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
                         'life_stage_id': transformed.get('life_stage_id', 1),
                         'perspective_id': transformed.get('perspective_id', 1),
-                        'url': clean_url(url),
                         'read_time_minutes': transformed.get('read_time_minutes', 5)
                     }
                     
                     try:
                         # Save to Internal Hub
                         supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='slug').execute()
-                        
-                        # Sync to Public Articles Table
-                        public_row = {
-                            "title": db_row['title'],
-                            "description": db_row['summary'],
-                            "content": db_row['content'],
-                            "title_te": db_row['title_te'],
-                            "description_te": db_row['summary_te'],
-                            "content_te": db_row['content_te'],
-                            "link": db_row['url'],
-                            "source": parsed_url.netloc.replace('www.', ''),
-                            "published_at": db_row['updated_at']
-                        }
-                        supabase.table('articles').upsert(public_row, on_conflict='link').execute()
                         
                         st.session_state.stats['articles'] += 1
                         log(f"✅ Saved: {db_row['title'][:30]}")

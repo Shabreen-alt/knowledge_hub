@@ -71,7 +71,7 @@ def log(msg):
         print(entry)
     except:
         pass
-    with open("../logs/automation.log", "a", encoding="utf-8") as f:
+    with open("logs/automation.log", "a", encoding="utf-8") as f:
         f.write(entry + "\n")
 
 def save_pid():
@@ -223,15 +223,14 @@ def run_single_cycle(max_items=20, start_url=None):
                             'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
                             'life_stage_id': transformed.get('life_stage_id', 1),
                             'perspective_id': transformed.get('perspective_id', 1),
-                            'url': clean_url(url),
                             'read_time_minutes': transformed.get('read_time_minutes', max(1, len(data['content'].split()) // 200)),
                             'is_featured': False
                         }
                         
                         try:
-                            # Intelligent Merge: Upsert on 'url' conflict to prevent duplicates
+                            # Intelligent Merge: Upsert on 'slug' conflict to prevent duplicates
                             # Note: We now exclusively use sakhi_knowledge_hub as requested
-                            supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='url').execute()
+                            supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='slug').execute()
                             
                             stats['articles'] += 1
                             log(f"[SUCCESS] AI Processed & Saved: {db_row['title'][:30]}")
@@ -289,13 +288,12 @@ def run_single_cycle(max_items=20, start_url=None):
                             'updated_at': time.strftime('%Y-%m-%d %H:%M:%S'),
                             'life_stage_id': 1, # Default
                             'perspective_id': 1, # Default
-                            'url': clean_url(url),
                             'read_time_minutes': max(1, len(data['content'].split()) // 200),
                             'is_featured': False
                         }
                         
                         try:
-                            supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='url').execute()
+                            supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='slug').execute()
                             
                             stats['articles'] += 1
                             log(f"[SUCCESS] Saved via Direct Mode: {db_row['title'][:30]}")

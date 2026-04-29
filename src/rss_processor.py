@@ -12,7 +12,7 @@ logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler("../logs/rss_automation.log"),
+        logging.FileHandler("logs/rss_automation.log"),
         logging.StreamHandler()
     ]
 )
@@ -130,12 +130,11 @@ def process_rss_feeds():
                         'summary_te': transformed.get('summary_te', ''),
                         'content_te': transformed.get('content_te', ''),
                         'author_name': "Sakhi Medical Board",
-                        'updated_at': datetime.utcnow().isoformat(),
-                        'url': link
+                        'updated_at': datetime.utcnow().isoformat()
                     }
                     
                     try:
-                        supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='url').execute()
+                        supabase.table('sakhi_knowledge_hub').upsert(db_row, on_conflict='slug').execute()
                     except Exception as e:
                         logger.error(f"Error saving to sakhi_knowledge_hub: {e}")
 

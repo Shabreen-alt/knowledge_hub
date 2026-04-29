@@ -34,7 +34,6 @@ create table if not exists public.sakhi_knowledge_hub (
   is_featured boolean null default false,
   published_at timestamp without time zone null default now(),
   updated_at timestamp without time zone null,
-  url text unique,
   constraint sakhi_knowledge_hub_pkey primary key (id),
   constraint sakhi_knowledge_hub_slug_key unique (slug),
   constraint sakhi_knowledge_hub_life_stage_id_fkey foreign KEY (life_stage_id) references sakhi_life_stages (id),

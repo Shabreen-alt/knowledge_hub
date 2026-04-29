@@ -6,7 +6,7 @@ git add .
 git commit -m "Initial commit of BabyAuto Scraper"
 git branch -M main
 git remote remove origin
-git remote add origin https://github.com/purushotham03011-star/BabyCenter-automation.git
+git remote add origin https://github.com/Ottobon-INC/KH_Automation
 echo.
 echo ☁️ Pushing to GitHub...
 echo (A sign-in window might pop up - please sign in!)
