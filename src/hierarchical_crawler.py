@@ -184,11 +184,27 @@ class HierarchicalCrawler:
         content_text = ""
         for candidate in content_candidates:
             if candidate:
-                # Remove junk tags entirely
+                # IMPROVED MEDIA HANDLING: Capture deep context for videos/images
+                media_context = []
+                # Look for video/img containers that might have captions
+                for container in candidate.find_all(['figure', 'div'], class_=re.compile(r'video|image|media', re.I)):
+                    caption = container.find(['figcaption', 'p', 'span'], class_=re.compile(r'caption|title|desc', re.I))
+                    if caption:
+                        text_cap = caption.get_text().strip()
+                        if len(text_cap) > 10:
+                            media_context.append(f"[Video/Image Context: {text_cap}]")
+                
+                # Fallback to direct tags if no container was found
+                for img in candidate.find_all(['img', 'video', 'picture']):
+                    alt = img.get('alt') or img.get('title') or img.get('data-title')
+                    if alt and len(alt) > 5 and not any(alt in m for m in media_context):
+                        media_context.append(f"[Media Description: {alt}]")
+                    # Now safe to decompose after capturing the context
+                    img.decompose()
+                
                 junk_selectors = [
                     'script', 'style', 'iframe', 'button', 'aside', 'nav', 'form', 
-                    'input', 'footer', 'img', 'video', 'audio', 'picture', 'source',
-                    '.ad-', '.social', '.share', '.promo', 
+                    'input', 'footer', '.ad-', '.social', '.share', '.promo', 
                     '.related', '.sidebar', '.widget', '.tools', '.community', 
                     '.breadcrumb', '.author-bio', '.citations', '.references',
                     '.helpful-container', '.engagement', '.in-this-article',
@@ -237,17 +253,44 @@ class HierarchicalCrawler:
 
                 text = candidate.get_text(separator='\n', strip=True)
                 
-                # Basic branding replacement only
-                clean_text = text.replace("BabyCenter", "Sakhi Health").replace("babycenter", "Sakhi Health")
+                # Prepend media context if found
+                if media_context:
+                    text = "VISUAL AIDS INCLUDED IN ORIGINAL:\n" + "\n".join(media_context[:3]) + "\n\n" + text
                 
-                # STRICT CONTENT GUARD: Reject articles with less than 800 characters
-                if len(clean_text) > 800: 
+                # --- NUCLEAR CLEAN: Remove specific junk phrases ---
+                lines = text.split('\n')
+                clean_lines = []
+                junk_patterns = [
+                    r'Medically reviewed by', r'Written by', r'Published on', 
+                    r'lb', r'kg', r'ft', r'in', r'cm', r'weight', r'height',
+                    r'See image', r'Photo credit', r'Credit:', r'Accessed', 
+                    r'\[.*?\]', r'\(.*?(image|photo|video).*?\)', r'\|',
+                    r'\b\d{1,2}\s+(weeks|months|years|days)\b', # Remove '4 weeks' etc if isolated
+                    r'Sakhi Health Team', r'Editorial Team'
+                ]
+                
+                for line in lines:
+                    line = line.strip()
+                    if not line: continue
+                    # Skip lines that match junk patterns or are too short/weird
+                    if any(re.search(p, line, re.IGNORECASE) for p in junk_patterns):
+                        continue
+                    if len(line) < 5: continue # Skip tiny fragments
+                    clean_lines.append(line)
+                
+                clean_text = "\n".join(clean_lines)
+                
+                # Basic branding replacement
+                clean_text = clean_text.replace("BabyCenter", "Sakhi Health").replace("babycenter", "Sakhi Health")
+                
+                # STRICT CONTENT GUARD: Reject articles with less than 500 characters of CLEAN text
+                if len(clean_text) > 500: 
                     content_text = clean_text
                     break
                 else:
-                    logger.warning(f"Skipping {url[:50]}: Content too thin ({len(clean_text)} chars)")
+                    logger.warning(f"Skipping {url[:50]}: Clean content too thin ({len(clean_text)} chars)")
         
-        if not content_text or len(content_text) < 800: 
+        if not content_text or len(content_text) < 500: 
             return None
 
         return {

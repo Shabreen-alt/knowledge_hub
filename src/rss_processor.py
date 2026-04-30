@@ -101,7 +101,7 @@ def process_rss_feeds():
                     # --- AI TRANSFORMATION & FULL CONTENT ---
                     from ai_processor import ContentTransformer
                     from hierarchical_crawler import HierarchicalCrawler
-                    from slugify import slugify
+                    from auto_updater import slugify
                     
                     # 1. Fetch Full Content
                     crawler = HierarchicalCrawler()
@@ -119,7 +119,8 @@ def process_rss_feeds():
                         continue
                         
                     # 3. Store in sakhi_knowledge_hub (Detailed Table)
-                    safe_slug = slugify(urlparse(link).path) or slugify(title)
+                    # Clean slug: Always use the title for a clean, predictable slug
+                    safe_slug = slugify(transformed.get('title_en', title))
                     
                     db_row = {
                         'slug': safe_slug,

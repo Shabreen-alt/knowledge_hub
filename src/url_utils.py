@@ -41,17 +41,28 @@ def is_smart_match(title, description):
     - Medium Priority (require 2 matches or specific context)
     - Blacklist (always fail)
     """
-    text = (title + " " + description).lower()
+    text = (str(title) + " " + str(description)).lower()
     
-    blacklist = ['politics', 'economy', 'stock market', 'sports', 'football', 'celebrity', 'movie', 'war', 'election']
+    blacklist = [
+        'politics', 'economy', 'stock market', 'sports', 'football', 'celebrity', 'movie', 'war', 'election',
+        'shopping', 'store', 'deal', 'coupon', 'discount', 'price', 'buy', 'cart', 'checkout', 'sale',
+        'fashion', 'outfit', 'style', 'gossip', 'news-room', 'press-release'
+    ]
     if any(word in text for word in blacklist):
         return False
 
-    high_priority = ['pregnancy', 'pregnant', 'ivf', 'fertility', 'maternal', 'newborn', 'postpartum', 'breastfeeding', 'childbirth']
+    high_priority = [
+        'pregnancy', 'pregnant', 'ivf', 'fertility', 'maternal', 'newborn', 'postpartum', 'breastfeeding', 
+        'childbirth', 'ovulation', 'conception', 'parenting', 'pediatric', 'obstetric', 'gynecology',
+        'prenatal', 'antenatal', 'baby health', 'infant care', 'labor', 'delivery'
+    ]
     if any(word in text for word in high_priority):
         return True
         
-    medium_priority = ['women', 'health', 'baby', 'child', 'doctor', 'clinic', 'medical']
+    medium_priority = [
+        'women', 'health', 'baby', 'child', 'doctor', 'clinic', 'medical', 'nutrition', 'diet', 'exercise', 
+        'mental health', 'emotional', 'vaccination', 'ultrasound', 'screening'
+    ]
     # If it's a medium priority word, require at least two or a high-priority match
     matches = [word for word in medium_priority if word in text]
     if len(matches) >= 2:

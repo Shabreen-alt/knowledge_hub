@@ -62,22 +62,28 @@ class ContentTransformer:
             self.use_ai = False
 
     def nuclear_clean(self, text, is_post_ai=False):
-        """Removes source branding and cleans up text."""
+        """Removes source branding, metadata junk, and cleans up text."""
         if not text: return ""
         import re
+        
+        # 1. Remove URLs
         text = re.sub(r'http[s]?://\S+', '', text).strip()
-        # Branding removal
-        sources = ["BabyCenter", "ACOG", "Mayo Clinic", "WHO", "UNICEF", "NHS"]
+        
+        # 2. Branding removal
+        sources = ["BabyCenter", "ACOG", "Mayo Clinic", "WHO", "UNICEF", "NHS", "WebMD"]
         for source in sources:
             text = text.replace(source, "Sakhi Health").replace(source.lower(), "Sakhi Health")
             
-        # Remove media-related text noise (Photo by, Image credit, etc.)
-        noise_patterns = [
-            r'Photo credit:.*', r'Image credit:.*', r'See image below.*', 
+        # 3. Metadata Junk Patterns (Nuclear Clean)
+        junk_patterns = [
+            r'Medically reviewed by.*', r'Written by.*', r'Published on.*', 
+            r'lb', r'kg', r'ft', r'in', r'cm', r'weight', r'height',
+            r'See image below.*', r'Photo credit:.*', r'Image credit:.*', 
             r'Photo by.*', r'Credit:.*', r'Courtesy of.*',
-            r'\[.*?\]', r'\(.*?(image|photo|video).*?\)'
+            r'\[.*?\]', r'\(.*?(image|photo|video).*?\)', r'\|',
+            r'Accessed on.*', r'Editorial Team', r'Sakhi Health Team'
         ]
-        for pattern in noise_patterns:
+        for pattern in junk_patterns:
             text = re.sub(pattern, '', text, flags=re.IGNORECASE)
             
         return text.strip()
@@ -130,7 +136,8 @@ class ContentTransformer:
             1. **Meaning Preservation**: Do NOT lose any medical meaning, symptoms, or advice. Be thorough.
             2. **Branding Neutrality**: Replace ALL external sources with "Sakhi Health" or "our specialists".
             3. **Bilingual Excellence**: Provide both high-quality English and Colloquial Telugu.
-            4. **MEDIA STRIPPING**: ABSOLUTELY REMOVE any mention of images, photos, videos, or galleries (e.g., "See image below", "Photo credit: XYZ", "Click here for video").
+            4. **STRICT RELEVANCE**: Only process content related to Pregnancy, Fertility, Maternal Health, or Baby Care. 
+            5. **MEDIA STRIPPING**: ABSOLUTELY REMOVE any mention of images, photos, videos, or galleries (e.g., "See image below", "Photo credit: XYZ", "Click here for video").
             
             ### TASK 1: Full Article Transformation (English)
             - Format the content using **Markdown** (## for headers, ** for bold keywords, - for bullets).
@@ -146,6 +153,11 @@ class ContentTransformer:
             - Maintain the exact same Markdown structure (headers/bullets) as the English version.
             - **MANDATORY**: End the Telugu content with a "⚠️ **ముఖ్య గమనిక (IMPORTANT NOTE):**" advising the user to consult a doctor.
             
+            ### TASK 4: Mandatory Media Summarization
+            - If the original text contains "[Media Description: ...]" or "[Video/Image Context: ...]", you MUST summarize it.
+            - **Integration**: Do not just list it. Incorporate it into the FLOW of the article content (e.g., "In a helpful video accompanying this guide, experts explain that...").
+            - **Goal**: Since we cannot show the video/image in the UI, your text must "be the video" for the reader by explaining its key visual advice.
+            
             ### TASK 3: Structured Metadata
             - **Life Stage ID**: 1:Fertility, 2:Pregnancy, 3:Postpartum, 4:Newborn Care, 5:Early Parenting.
             - **Perspective ID**: 1:Medical, 2:Emotional, 3:Nutritional, 4:Financial.
@@ -154,6 +166,13 @@ class ContentTransformer:
             
             **STRICT REJECTION**:
             If content is NOT medical/health related (Shopping, Products, Names), return "title_en": "INVALID".
+
+            ### PREMIUM NEATNESS STANDARDS:
+            1. **Spacing**: Use double newlines (`\n\n`) between ALL headers, paragraphs, and list items for perfect readability on the live website.
+            2. **Impact Summaries**: Summaries must be exactly 2-3 sentences. They must be impactful and hook the reader immediately.
+            3. **Markdown Mastery**: Use `##` for section headers and `**` for highlighting key medical terms. Never use `#` (H1).
+            4. **Cleanliness**: Absolutely no technical symbols, no "Karen Miles" names, and no measurement noise (lb/kg/ft).
+            5. **Bilingual Flow**: The English content must be followed by the Telugu content, each with identical, neat structure.
 
             Original Article:
             Title: {title}

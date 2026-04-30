@@ -83,7 +83,12 @@ def cleanup_pid():
         os.remove(PID_FILE)
 
 def slugify(text):
-    return text.lower().replace(' ', '-').replace("'", "").replace("?", "").replace("/", "-")
+    # Remove special characters and replace spaces with hyphens
+    import re
+    text = text.lower()
+    text = re.sub(r'[^a-z0-9\s-]', '', text)
+    text = re.sub(r'[\s-]+', '-', text).strip('-')
+    return text
 
 def run_single_cycle(max_items=20, start_url=None):
     """Run a single crawl cycle and exit. Used by the dashboard."""
@@ -173,12 +178,15 @@ def run_single_cycle(max_items=20, start_url=None):
 
                     current_hash = data.get('hash')
                     
-                    # Check if we've seen this URL and if content has changed
-                    existing_state = supabase.table('crawl_state').select('content_hash').eq('url', url).execute()
-                        
-                    # --- RESILIENCE CHECK ---
-                    mem_res = supabase.table('crawl_state').select('content_hash, failure_count').eq('url', url).execute()
-                    mem = mem_res.data[0] if mem_res.data else {}
+                    try:
+                        # Check if we've seen this URL and if content has changed
+                        existing_state = supabase.table('crawl_state').select('content_hash').eq('url', url).execute()
+                            
+                        # --- RESILIENCE CHECK ---
+                        mem_res = supabase.table('crawl_state').select('content_hash, failure_count').eq('url', url).execute()
+                        mem = mem_res.data[0] if mem_res.data else {}
+                    except:
+                        mem = {}
                     failure_count = mem.get('failure_count', 0)
                     
                     if failure_count >= 3:
@@ -207,9 +215,8 @@ def run_single_cycle(max_items=20, start_url=None):
                     if transformed:
                         # --- AI Mode Path (High-Fidelity) ---
                         from url_utils import clean_url
-                        parsed_url = urlparse(url)
-                        # Clean slug: remove leading/trailing slashes and get the path
-                        safe_slug = parsed_url.path.strip('/') or slugify(data['title'])
+                        # Clean slug: Always use the title for a clean, predictable slug
+                        safe_slug = slugify(transformed.get('title_en', data['title']))
                         
                         db_row = {
                             'slug': safe_slug,
@@ -235,13 +242,16 @@ def run_single_cycle(max_items=20, start_url=None):
                             stats['articles'] += 1
                             log(f"[SUCCESS] AI Processed & Saved: {db_row['title'][:30]}")
                             
-                            # Mark as processed in state
-                            supabase.table('crawl_state').upsert({
-                                'url': url,
-                                'content_hash': current_hash,
-                                'last_processed_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
-                                'processing_status': 'processed'
-                            }, on_conflict='url').execute()
+                            try:
+                                # Mark as processed in state
+                                supabase.table('crawl_state').upsert({
+                                    'url': url,
+                                    'content_hash': current_hash,
+                                    'last_processed_at': time.strftime('%Y-%m-%dT%H:%M:%S%z'),
+                                    'processing_status': 'processed'
+                                }, on_conflict='url').execute()
+                            except:
+                                pass
                             
                             items_processed += 1
                             continue 
@@ -274,7 +284,8 @@ def run_single_cycle(max_items=20, start_url=None):
                         
                         log(f"[DIRECT MODE] Saving raw article: {data['title'][:30]}")
                         
-                        safe_slug = slugify(urlparse(url).path) or slugify(data['title'])
+                        # Always use title for Direct Mode slugs too
+                        safe_slug = slugify(data['title'])
                         
                         db_row = {
                             'slug': safe_slug,
@@ -305,9 +316,11 @@ def run_single_cycle(max_items=20, start_url=None):
                     time.sleep(0.5)
                 except Exception as e:
                     log(f"Error on {url}: {e}")
-                    # Increment failure on unexpected error
-                    new_fail = mem.get('failure_count', 0) + 1
-                    supabase.table('crawl_state').upsert({'url': url, 'failure_count': new_fail, 'processing_status': 'failed', 'http_status_code': 500}, on_conflict='url').execute()
+                    try:
+                        new_fail = mem.get('failure_count', 0) + 1
+                        supabase.table('crawl_state').upsert({'url': url, 'failure_count': new_fail, 'processing_status': 'failed', 'http_status_code': 500}, on_conflict='url').execute()
+                    except:
+                        pass
                     stats['errors'] += 1
                     items_processed += 1 # Increment to count towards max_items
 
